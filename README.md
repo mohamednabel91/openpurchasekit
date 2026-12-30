@@ -80,8 +80,13 @@ IQD, JOD, JPY, KRW, KWD, LYD, OMR, QAR, SAR, SGD, TND and USD. Additional
 currencies require an explicit setting such as `--currency-precision XTS=4`
 (illustrative only). A built-in currency's precision cannot be changed.
 The checker accepts nonnegative plain decimal amounts of up to 12 integer
-digits; scientific notation, grouping separators, negative credit notes and
-excess precision are not supported. The maximum input size is 30 MiB, with
+digits by default; scientific notation, negative credit notes and excess precision
+are not supported. Opt in to comma grouping with `--thousands-separator ","`
+(or `check_invoices(path, thousands_separator=",")` in Python). Correct grouping
+such as `1,250.000` (KWD) is accepted; `12,50.000`, `0,123` and mixed separators
+remain invalid. Quote grouped CSV fields. In XLSX, only text cells use this option;
+numeric cells are unchanged. Integer and currency precision limits still apply,
+and invalid rows keep their original amount. The maximum input size is 30 MiB, with
 100,000 data rows, 100 columns and additional XLSX archive limits.
 
 ### Python API

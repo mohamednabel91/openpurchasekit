@@ -61,6 +61,9 @@ def _parser() -> argparse.ArgumentParser:
         metavar="CODE=PLACES",
         help="Define precision for an additional currency; repeat as needed.",
     )
+    check.add_argument(
+        "--thousands-separator", choices=(",",), help="Accept comma-grouped amounts."
+    )
     return parser
 
 
@@ -71,6 +74,7 @@ def main(argv: list[str] | None = None) -> int:
         result = check_invoices(
             args.input,
             sheet=args.sheet,
+            thousands_separator=args.thousands_separator,
             columns=_pairs(args.column),
             currency_precision={
                 key: int(value)

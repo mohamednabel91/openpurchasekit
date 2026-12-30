@@ -47,13 +47,25 @@ def precision_table(overrides: Mapping[str, int] | None) -> dict[str, int]:
 
 
 def parse_amount(
-    value: str | None, code: str | None, precision: Mapping[str, int]
+    value: str | None,
+    code: str | None,
+    precision: Mapping[str, int],
+    *,
+    thousands_separator: str | None = None,
 ) -> tuple[Decimal, str]:
     """Reject unsupported formats and excess precision instead of rounding."""
     currency = (code or "").strip().upper()
     if not _CODE.fullmatch(currency) or currency not in precision:
         raise ValueError("Missing or unsupported currency; configure its precision.")
     token = (value or "").strip()
+    if thousands_separator == "," and "," in token:
+        if not re.fullmatch(
+            r"[1-9][0-9]{0,2}(?:,[0-9]{3})+(?:[.][0-9]+)?", token, re.ASCII
+        ):
+            raise ValueError(
+                "Amount has invalid comma grouping; use groups of three digits."
+            )
+        token = token.replace(",", "")
     if not _AMOUNT.fullmatch(token):
         raise ValueError(
             "Amount must be a nonnegative plain decimal (max 12 integer digits)."

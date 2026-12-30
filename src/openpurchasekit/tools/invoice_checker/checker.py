@@ -85,14 +85,19 @@ def _invalid(row: SourceRow, reason: str) -> Finding:
     )
 
 
-def _finding(row: SourceRow, precision: Mapping[str, int]) -> Finding:
+def _finding(
+    row: SourceRow, precision: Mapping[str, int], thousands_separator: str | None
+) -> Finding:
     if row.error:
         return _invalid(row, row.error)
     try:
         supplier = _identifier(row.values.get("supplier_id"), "Supplier ID")
         invoice = _identifier(row.values.get("invoice_number"), "Invoice number")
         amount, currency = parse_amount(
-            row.values.get("amount"), row.values.get("currency"), precision
+            row.values.get("amount"),
+            row.values.get("currency"),
+            precision,
+            thousands_separator=thousands_separator,
         )
     except ValueError as error:
         return _invalid(row, str(error))
@@ -194,6 +199,7 @@ def check_invoices(
     sheet: str | None = None,
     columns: Mapping[str, str] | None = None,
     currency_precision: Mapping[str, int] | None = None,
+    thousands_separator: str | None = None,
 ) -> CheckReport:
     """Check one CSV or worksheet without modifying input or making payment decisions.
 
@@ -202,9 +208,11 @@ def check_invoices(
     Invoice numbers differing only in case, spaces, dashes, slashes or dots are reported separately.
     Rows with validation errors are excluded from reference matching.
     """
+    if thousands_separator not in (None, ","):
+        raise ValueError("Thousands separator must be a comma or None.")
     precision = precision_table(currency_precision)
     findings = [
-        _finding(row, precision)
+        _finding(row, precision, thousands_separator)
         for row in read_rows(Path(path), sheet=sheet, columns=columns)
     ]
     _classify(findings)
