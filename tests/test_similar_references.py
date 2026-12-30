@@ -1,4 +1,4 @@
-"""Check references that differ only in letter case, spaces or dashes."""
+"""Check references that differ only in letter case, spaces, dashes, slashes or dots."""
 
 import csv
 
@@ -20,7 +20,18 @@ def statuses(report):
 
 
 @pytest.mark.parametrize(
-    "variant", ["inv-001", "INV 001", "INV001", "INV - 001", "INV\u2013001", "-inv001"]
+    "variant",
+    [
+        "inv-001",
+        "INV 001",
+        "INV001",
+        "INV - 001",
+        "INV\u2013001",
+        "-inv001",
+        "INV/001",
+        "INV.001",
+        "INV./001",
+    ],
 )
 def test_formatting_variants_are_similar(tmp_path, variant):
     report = check_text(tmp_path, f"A,INV-001,10,KWD\nA,{variant},10.000,KWD\n")
@@ -29,6 +40,7 @@ def test_formatting_variants_are_similar(tmp_path, variant):
     assert first.group == second.group == "S0001"
     assert (first.invoice_number, second.invoice_number) == ("INV-001", variant)
     assert second.reason.startswith("Similar to INV-001 in row 2:")
+    assert "slashes or dots differ" in second.reason
     assert f"{variant} in row 3" in first.reason
     assert "Amount and currency match." in first.reason
     assert report.group_count == 1
@@ -39,7 +51,8 @@ def test_formatting_variants_are_similar(tmp_path, variant):
     [
         "A,INV-001,10,KWD\nB,INV001,10,KWD\n",
         "A,INV-001,10,KWD\na,INV001,10,KWD\n",
-        "A,INV-001,10,KWD\nA,INV/001,10,KWD\n",
+        "A,/,10,KWD\nA,.,10,KWD\n",
+        "A,INV/001,10,KWD\nB,INV.001,10,KWD\n",
         "A,INV-001,10,KWD\nA,INV-1,10,KWD\n",
         "A,-,10,KWD\nA,--,10,KWD\n",
     ],
@@ -96,3 +109,16 @@ def test_similar_status_reaches_the_report(tmp_path):
         rows = list(csv.DictReader(stream))
     assert [row["status"] for row in rows] == ["similar_reference"] * 2
     assert rows[1]["invoice_number"] == "INV001"
+
+
+@pytest.mark.parametrize("reference", ["INV/001", "INV.001"])
+@pytest.mark.parametrize(
+    "amount,exact", [("10", "possible_duplicate"), ("20", "identity_conflict")]
+)
+def test_punctuation_exact_groups_stay_unchanged(tmp_path, reference, amount, exact):
+    records = f"A,{reference},10,KWD\nA,{reference},{amount},KWD\n"
+    before = check_text(tmp_path, records).findings
+    report = check_text(tmp_path, records + "A,INV-001,10,KWD\n")
+    assert report.findings[:2] == before
+    assert statuses(report) == [exact, exact, "similar_reference"]
+    assert [item.group for item in report.findings] == ["G0001", "G0001", "S0001"]

@@ -11,7 +11,7 @@ professionals are welcome.
 
 - Invoice Checker: identify possible duplicate invoice references and conflicting
   amounts or currencies, with a reason and the original row number.
-- Flag similar invoice references that differ only in letter case, spaces or dashes.
+- Flag similar invoice references that differ only in letter case, spaces, dashes, slashes or dots.
 - Import UTF-8 CSV and XLSX. Map the four required fields to existing headers.
 - Export new CSV or XLSX review reports without overwriting the source or an
   existing report.
@@ -118,12 +118,12 @@ apostrophe for spreadsheet safety.
 
 **Similar references:** After exact matching, a remaining row is labelled
 `similar_reference` when the same supplier has another invoice reference that
-differs only in letter case, spaces or dashes, such as `INV-001` and `inv 001`.
+differs only in letter case, spaces, dashes, slashes or dots, such as `INV-001` and `inv 001`.
 The reason names a similar row and states whether amount and currency match.
 Similar rows use separate `S0001` groups; exact matches keep their own status and
 `G0001` group. Supplier IDs must still match exactly. This is a prompt for review,
 not a duplicate finding: different references such as `1-11` and `11-1` can be
-flagged. Other differences, such as `INV/001` or `INV-1`, are not detected.
+flagged. Other differences, such as `INV-002` or `INV-1`, are not detected.
 
 ## Project Structure
 

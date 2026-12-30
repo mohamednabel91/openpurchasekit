@@ -136,12 +136,12 @@ def _classify(findings: list[Finding]) -> None:
 
 
 def _similarity_key(invoice_number: str) -> str:
-    """Ignore letter case, spaces and dashes; used for comparison only."""
+    """Ignore letter case, spaces, dashes, slashes and dots; used for comparison only."""
     return "".join(
         char
         for char in invoice_number.casefold()
         if not char.isspace() and char != "\N{MINUS SIGN}"
-        if unicodedata.category(char) != "Pd"
+        if unicodedata.category(char) != "Pd" and char not in "/."
     )
 
 
@@ -151,7 +151,7 @@ def _similar_finding(
     detail = "Amount and currency match" if same_value else "Amount or currency differs"
     reason = (
         f"Similar to {other.invoice_number} in row {other.source_row}: only letter "
-        f"case, spaces or dashes differ. {detail}. Review before action."
+        f"case, spaces, dashes, slashes or dots differ. {detail}. Review before action."
     )
     return replace(item, group=group, status="similar_reference", reason=reason)
 
@@ -199,7 +199,7 @@ def check_invoices(
 
     Headers must map to supplier_id, invoice_number, amount and currency.
     Exact matching is case-sensitive and only trims leading/trailing whitespace.
-    Invoice numbers differing only in case, spaces or dashes are reported separately.
+    Invoice numbers differing only in case, spaces, dashes, slashes or dots are reported separately.
     Rows with validation errors are excluded from reference matching.
     """
     precision = precision_table(currency_precision)
