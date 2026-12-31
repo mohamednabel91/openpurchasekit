@@ -25,6 +25,14 @@ professionals are welcome.
 
 ## Latest Updates
 
+### Related invoice groups (unreleased)
+
+- When two or more exact groups from the same supplier have similar references, each
+  group's reason now names the related groups: up to five, then the number of any
+  others (#8). Statuses, groups and counts are unchanged.
+
+Thanks to [@DushsK](https://github.com/DushsK) for contributing #8.
+
 ### Reference matching and grouped amounts (v0.2.0, development)
 
 - `similar_reference` now also ignores slashes and dots, so `INV/001` and `INV.001`
@@ -186,6 +194,8 @@ Start with [CONTRIBUTING.md](CONTRIBUTING.md). For future tools, see the
 
 ## Version History
 
+- Unreleased — reasons for exact groups now name related groups with similar
+  references (#8).
 - v0.2.0 (development) — slashes and dots in similar references, optional comma
   grouping for amounts, and a clearer reason for grouped amounts.
 - v0.1.1 (development) — installation and CI configuration only; no change in tool
