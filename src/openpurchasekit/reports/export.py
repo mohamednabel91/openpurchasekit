@@ -20,6 +20,16 @@ HEADERS = (
 )
 
 
+_STATUS_EXPLANATIONS: dict[str, str] = {
+    "clear": "No matching or similar reference among valid rows; not invoice approval.",
+    "possible_duplicate": "Same supplier and invoice reference, amount and currency.",
+    "identity_conflict": "Same supplier and invoice reference; amount or currency differs.",
+    "similar_reference": "Same supplier with a differently formatted similar reference.",
+    "invalid": "Input row did not pass validation and was excluded from grouping.",
+}
+_REVIEW_NOTE = "Results are for manual review. They do not prove a duplicate payment."
+
+
 def _values(finding: Finding) -> tuple[str, ...]:
     amount = finding.amount
     return (
@@ -67,6 +77,17 @@ def _write_xlsx(report: CheckReport, path: Path) -> None:
                     cell.data_type = "s"
                     cells.append(cell)
                 sheet.append(cells)
+            summary = workbook.create_sheet("Summary")
+            summary.append(("Metric", "Count", "Explanation"))
+            summary.append(
+                ("Rows checked", len(report.findings), "Nonblank input rows.")
+            )
+            summary.append(
+                ("Review groups", report.group_count, "Distinct review groups.")
+            )
+            for status, count in report.counts.items():
+                summary.append((status, count, _STATUS_EXPLANATIONS[status]))
+            summary.append((_REVIEW_NOTE,))
             workbook.save(stream)
         finally:
             workbook.close()
