@@ -80,3 +80,65 @@ def test_bad_xlsx(tmp_path):
     path.write_bytes(b"not a workbook")
     with pytest.raises(ValueError, match="Invalid or unsupported"):
         check_invoices(path)
+
+
+def test_xlsx_summary_matches_cli_for_all_statuses(tmp_path, capsys):
+    from openpurchasekit.main import main
+
+    source = tmp_path / "input.csv"
+    source.write_text(
+        "supplier_id,invoice_number,amount,currency\n"
+        "A,001,2.00,USD\nA,001,2.00,USD\n"
+        "B,002,3.00,USD\nB,002,4.00,USD\n"
+        "C,INV-003,5.00,USD\nC,inv 003,5.00,USD\n"
+        "D,004,6.00,USD\nE,005,invalid,USD\n",
+        encoding="utf-8",
+    )
+    path = tmp_path / "report.xlsx"
+    assert main(["check-invoices", str(source), "--output", str(path)]) == 0
+    output = capsys.readouterr().out
+    report = check_invoices(source)
+    assert "Checked 8 rows; 3 review groups." in output
+    workbook = load_workbook(path)
+    try:
+        assert workbook.sheetnames == ["Invoice Review", "Summary"]
+        assert workbook.active.title == "Invoice Review"
+        assert workbook.active.max_row == 9
+        rows = list(workbook["Summary"].values)
+        assert rows[0] == ("Metric", "Count", "Explanation")
+        assert rows[1][:2] == ("Rows checked", 8)
+        assert rows[2][:2] == ("Review groups", 3)
+        status_rows = rows[3:8]
+        expected = {
+            "clear": 1,
+            "possible_duplicate": 2,
+            "identity_conflict": 2,
+            "similar_reference": 2,
+            "invalid": 1,
+        }
+        assert {name: count for name, count, _ in status_rows} == expected
+        assert report.counts == expected
+        for name, count, explanation in status_rows:
+            assert f"{name}: {count}" in output
+            assert isinstance(explanation, str) and explanation.strip()
+        assert (
+            "Results are for manual review. They do not prove a duplicate payment."
+            in [row[0] for row in rows]
+        )
+        assert all(isinstance(row[1], int) for row in rows[1:8])
+    finally:
+        workbook.close()
+
+
+def test_xlsx_summary_includes_zero_counts_without_findings(tmp_path):
+    from openpurchasekit.tools.invoice_checker.checker import CheckReport
+
+    path = write_report(CheckReport(()), tmp_path / "empty.xlsx")
+    workbook = load_workbook(path)
+    try:
+        assert workbook.sheetnames == ["Invoice Review", "Summary"]
+        assert workbook.active.max_row == 1
+        rows = list(workbook["Summary"].values)
+        assert [row[1] for row in rows[1:8]] == [0] * 7
+    finally:
+        workbook.close()
