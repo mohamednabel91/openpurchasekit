@@ -156,9 +156,14 @@ nonprintable characters and limited to 200 characters per value. Rows with an
 incorrect number of cells show only the row number and reason. `clear` only
 means no matching or similar reference among valid rows in the supplied file. It
 does not establish that an invoice is valid or approved. Review results
-manually. Excel output stores values as text for exactness and to prevent
+manually. Excel invoice review stores source values as text for exactness and to prevent
 formula execution; potentially formula-like CSV values are prefixed with an
 apostrophe for spreadsheet safety.
+
+XLSX reports open on the `Invoice Review` sheet. The second sheet, `Summary`,
+shows the number of rows checked, distinct review groups and every status count
+(including zero counts), with explanations and a manual-review reminder.
+These totals match the CLI output. CSV reports remain a single review table.
 
 **Similar references:** After exact matching, a remaining row is labelled
 `similar_reference` when the same supplier has another invoice reference that
