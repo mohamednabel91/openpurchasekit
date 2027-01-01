@@ -23,6 +23,20 @@ Contributions are offered under the project's MIT license. You must have the
 right to share any submitted work. Do not include secrets, personal information,
 company records or code owned by your employer or client.
 
+## Using AI tools
+
+You are welcome to use AI assistants or coding agents. You remain responsible
+for what you submit, so please:
+
+- Read the full diff yourself and be able to explain it.
+- Run the checks listed above and report the actual results.
+- Say in the pull request that AI was used and what it helped with.
+- Never paste real procurement records or confidential data into an AI tool for
+  this project.
+
+Small, focused changes are easier to review. Pull requests that the author has
+not read or cannot explain may be closed.
+
 ## Getting started without writing code
 
 Propose a business rule, provide a fictional input and expected output, review
