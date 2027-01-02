@@ -278,27 +278,37 @@ def _note_history(
             key = _similarity_key(item.invoice_number)
             candidates = normalized.get((item.supplier_id, key), []) if key else matches
             limit = 5 - int(primary is not None)
-            rows = []
+            exact_rows = []
+            similar_rows = []
             for match in matches:
-                if len(rows) == limit:
+                if len(exact_rows) == limit:
                     break
                 if match.source_row != primary:
-                    rows.append(match.source_row)
-            if len(rows) < limit:
+                    exact_rows.append(match.source_row)
+            if len(exact_rows) < limit:
                 for match in candidates:
-                    if len(rows) == limit:
+                    if len(exact_rows) + len(similar_rows) == limit:
                         break
                     if (
                         match.invoice_number != item.invoice_number
                         and match.source_row != primary
                     ):
-                        rows.append(match.source_row)
-            remaining = len(candidates) - len(rows) - int(primary is not None)
+                        similar_rows.append(match.source_row)
+            remaining = (
+                len(candidates)
+                - len(exact_rows)
+                - len(similar_rows)
+                - int(primary is not None)
+            )
             note = ""
-            if rows:
-                label = "row" if len(rows) == 1 else "rows"
-                numbers = ", ".join(str(row) for row in rows)
-                note = f" Matching or similar reference in {label} {numbers} of the history file."
+            for rows, phrase in (
+                (exact_rows, "Also found in"),
+                (similar_rows, "Similar reference in"),
+            ):
+                if rows:
+                    label = "row" if len(rows) == 1 else "rows"
+                    numbers = ", ".join(str(row) for row in rows)
+                    note += f" {phrase} {label} {numbers} of the history file."
             if remaining > 0:
                 note += f" {remaining} more matching or similar history rows."
             notes[cache_key] = note
