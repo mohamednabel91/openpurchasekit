@@ -236,3 +236,13 @@ MIT — see [LICENSE](https://github.com/mohamednabel91/openpurchasekit/blob/mai
 **Mohamed Nabel** — Procurement & Operations Professional | Python Automation
 
 [GitHub](https://github.com/mohamednabel91) | [LinkedIn](https://www.linkedin.com/in/mohamed-nabel-abdeldayem-b80174a5) | [Website](https://mohamed-nabel.pages.dev/)
+
+### Check against invoice history
+
+Example: `openpurchasekit check-invoices new.csv --history paid.csv --output review.xlsx`.
+
+History contains previously recorded invoices. For example, SUP-A / INV-001 / 10.000 KWD in both files is flagged as a possible duplicate. Only new rows are reported; reasons identify up to five matching history rows and count the others.
+
+Both files use the same column mapping, currency precision, amount options and input limits. Use `--history-sheet` for an XLSX history worksheet. History rows read and skipped are shown in CLI and Excel Summary; invalid history rows are skipped. Python accepts `check_invoices(new_path, history=paid_path)`; both history counts are None without history.
+
+Keep new invoices out of history or every matching row will be flagged. Both source files must be separate and remain unchanged. Review all findings manually.

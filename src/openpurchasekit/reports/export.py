@@ -85,6 +85,21 @@ def _write_xlsx(report: CheckReport, path: Path) -> None:
             summary.append(
                 ("Review groups", report.group_count, "Distinct review groups.")
             )
+            if report.history_rows_read is not None:
+                summary.append(
+                    (
+                        "History rows read",
+                        report.history_rows_read,
+                        "Nonblank history rows.",
+                    )
+                )
+                summary.append(
+                    (
+                        "History rows skipped",
+                        report.history_rows_skipped,
+                        "Invalid history rows excluded from matching.",
+                    )
+                )
             for status, count in report.counts.items():
                 summary.append((status, count, _STATUS_EXPLANATIONS[status]))
             summary.append((_REVIEW_NOTE,))
