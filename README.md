@@ -20,6 +20,7 @@ professionals are welcome.
   payment, deletion or round-off.
 - Accept comma-grouped amounts such as `1,250.000` with the optional
   `--thousands-separator ","` setting.
+- Compare new invoices against a separate history file for duplicate review.
 - Command-line interface and reusable Python API. No account, database or network
   service is required to run the tool after installation.
 
@@ -128,6 +129,26 @@ numeric cells are unchanged. Integer and currency precision limits still apply,
 and invalid rows keep their original amount. The maximum input size is 30 MiB, with
 100,000 data rows, 100 columns and additional XLSX archive limits.
 
+### Check against invoice history
+
+```console
+openpurchasekit check-invoices new.csv --history paid.csv --output review.xlsx
+```
+
+History contains previously recorded invoices. Only new rows are reported.
+Reasons distinguish exact and similar history references, naming up to five
+rows in total and counting the others.
+
+Both files use the same column mapping, currency precision, amount options
+and input limits. Use `--history-sheet` for an XLSX history worksheet.
+History rows read and skipped appear in the CLI and Excel Summary;
+invalid history rows are skipped. Python accepts
+`check_invoices(new_path, history=paid_path)`; both history counts are `None`
+without history.
+
+Keep new invoices out of history or matching rows may be flagged. Both
+source files must be separate and remain unchanged. Review findings manually.
+
 ### Python API
 
 ```python
@@ -154,7 +175,7 @@ amount and currency are labelled `possible_duplicate`; differing values produce
 rows are excluded from grouping and show their source values for review, without
 nonprintable characters and limited to 200 characters per value. Rows with an
 incorrect number of cells show only the row number and reason. `clear` only
-means no matching or similar reference among valid rows in the supplied file. It
+means no matching or similar reference among valid rows in the supplied file or, if provided, the history file. It
 does not establish that an invoice is valid or approved. Review results
 manually. Excel invoice review stores source values as text for exactness and to prevent
 formula execution; potentially formula-like CSV values are prefixed with an
@@ -236,13 +257,3 @@ MIT — see [LICENSE](https://github.com/mohamednabel91/openpurchasekit/blob/mai
 **Mohamed Nabel** — Procurement & Operations Professional | Python Automation
 
 [GitHub](https://github.com/mohamednabel91) | [LinkedIn](https://www.linkedin.com/in/mohamed-nabel-abdeldayem-b80174a5) | [Website](https://mohamed-nabel.pages.dev/)
-
-### Check against invoice history
-
-Example: `openpurchasekit check-invoices new.csv --history paid.csv --output review.xlsx`.
-
-History contains previously recorded invoices. For example, SUP-A / INV-001 / 10.000 KWD in both files is flagged as a possible duplicate. Only new rows are reported; reasons identify up to five matching history rows and count the others.
-
-Both files use the same column mapping, currency precision, amount options and input limits. Use `--history-sheet` for an XLSX history worksheet. History rows read and skipped are shown in CLI and Excel Summary; invalid history rows are skipped. Python accepts `check_invoices(new_path, history=paid_path)`; both history counts are None without history.
-
-Keep new invoices out of history or every matching row will be flagged. Both source files must be separate and remain unchanged. Review all findings manually.

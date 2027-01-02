@@ -172,3 +172,19 @@ def test_history_hardlink(tmp_path):
     os.link(new, alias)
     with pytest.raises(ValueError, match="same file"):
         check_invoices(new, history=alias)
+
+
+def test_history_reason_distinguishes_exact_and_similar(tmp_path):
+    new = invoices(tmp_path / "new.csv", "A,INV-001,10.000,KWD\n")
+    history = invoices(
+        tmp_path / "paid.csv",
+        "A,INV-001,10.000,KWD\nB,OTHER,1.000,KWD\nA,INV/001,10.000,KWD\n",
+    )
+    (finding,) = check_invoices(new, history=history).findings
+    assert finding.status == "possible_duplicate"
+    assert finding.group == "G0001"
+    exact = "Also found in row 2 of the history file."
+    similar = "Similar reference in row 4 of the history file."
+    assert exact in finding.reason
+    assert similar in finding.reason
+    assert finding.reason.index(exact) < finding.reason.index(similar)
