@@ -1,5 +1,6 @@
 """Conservative, explainable grouping of invoice references."""
 
+import csv
 import unicodedata
 from collections import defaultdict
 from collections.abc import Mapping
@@ -7,6 +8,10 @@ from dataclasses import dataclass, replace
 from decimal import Decimal
 from pathlib import Path
 from typing import Literal, get_args
+from xml.etree.ElementTree import ParseError
+
+from defusedxml.common import DefusedXmlException
+from openpyxl.utils.exceptions import InvalidFileException
 
 from openpurchasekit.core.input_data import read_rows
 from openpurchasekit.core.models import SourceRow
@@ -43,6 +48,8 @@ class CheckReport:
     """Results are review candidates, not a claim of fraud or double payment."""
 
     findings: tuple[Finding, ...]
+    history_rows_read: int | None = None
+    history_rows_skipped: int | None = None
 
     @property
     def counts(self) -> dict[str, int]:
@@ -114,7 +121,7 @@ def _finding(
     )
 
 
-def _classify(findings: list[Finding]) -> None:
+def _classify(findings: list[Finding], new_count: int) -> None:
     groups: dict[tuple[str, str], list[int]] = defaultdict(list)
     for index, finding in enumerate(findings):
         if finding.status == "clear":
@@ -123,7 +130,10 @@ def _classify(findings: list[Finding]) -> None:
     for indices in groups.values():
         if len(indices) < 2:
             continue
-        number += 1
+        visible = indices[0] < new_count
+        if visible:
+            number += 1
+        group = f"G{number:04d}" if visible else ""
         values = {
             (findings[index].currency, findings[index].amount) for index in indices
         }
@@ -137,7 +147,7 @@ def _classify(findings: list[Finding]) -> None:
         )
         for index in indices:
             findings[index] = replace(
-                findings[index], group=f"G{number:04d}", status=status, reason=reason
+                findings[index], group=group, status=status, reason=reason
             )
 
 
@@ -152,11 +162,15 @@ def _similarity_key(invoice_number: str) -> str:
 
 
 def _similar_finding(
-    item: Finding, other: Finding, same_value: bool, group: str
+    item: Finding,
+    other: Finding,
+    same_value: bool,
+    group: str,
+    source: str = "",
 ) -> Finding:
     detail = "Amount and currency match" if same_value else "Amount or currency differs"
     reason = (
-        f"Similar to {other.invoice_number} in row {other.source_row}: only letter "
+        f"Similar to {other.invoice_number} in row {other.source_row}{source}: only letter "
         f"case, spaces, dashes, slashes or dots differ. {detail}. Review before action."
     )
     return replace(item, group=group, status="similar_reference", reason=reason)
@@ -190,7 +204,9 @@ def _note_related_groups(findings: list[Finding], indices: list[int]) -> None:
             findings[index] = replace(item, reason=item.reason + notes[item.group])
 
 
-def _mark_similar(findings: list[Finding]) -> None:
+def _mark_similar(
+    findings: list[Finding], new_count: int, *, with_history: bool
+) -> dict[int, int]:
     """Flag clear rows and add review hints to related exact groups.
 
     Exact matches must be classified first; their status and group never change.
@@ -200,12 +216,17 @@ def _mark_similar(findings: list[Finding]) -> None:
         key = _similarity_key(finding.invoice_number)
         if finding.status != "invalid" and key:
             buckets[(finding.supplier_id, key)].append(index)
+    primary_history: dict[int, int] = {}
     number = 0
     for indices in buckets.values():
         _note_related_groups(findings, indices)
         # A clear row is the only one with its exact spelling, so any other row
         # in the same bucket is a differently formatted reference.
-        clear = [index for index in indices if findings[index].status == "clear"]
+        clear = [
+            index
+            for index in indices
+            if index < new_count and findings[index].status == "clear"
+        ]
         if len(indices) < 2 or not clear:
             continue
         number += 1
@@ -217,10 +238,98 @@ def _mark_similar(findings: list[Finding]) -> None:
             peers = by_value[(item.currency, item.amount)]
             same_value = len(peers) > 1
             choices = peers if same_value else indices
-            other = findings[choices[0] if choices[0] != index else choices[1]]
+            other_index = choices[0] if choices[0] != index else choices[1]
+            other = findings[other_index]
+            source = ""
+            if with_history:
+                if other_index >= new_count:
+                    source = " of the history file"
+                    primary_history[index] = other.source_row
+                else:
+                    source = " of the new file"
             findings[index] = _similar_finding(
-                item, other, same_value, f"S{number:04d}"
+                item, other, same_value, f"S{number:04d}", source
             )
+    return primary_history
+
+
+def _note_history(
+    findings: list[Finding], new_count: int, primary_history: dict[int, int]
+) -> None:
+    """Name up to five matching history rows, without scanning a bucket per row."""
+    exact: dict[tuple[str, str], list[Finding]] = defaultdict(list)
+    normalized: dict[tuple[str, str], list[Finding]] = defaultdict(list)
+    for item in findings[new_count:]:
+        exact[(item.supplier_id, item.invoice_number)].append(item)
+        key = _similarity_key(item.invoice_number)
+        if key:
+            normalized[(item.supplier_id, key)].append(item)
+
+    notes: dict[tuple[str, str, int | None], str] = {}
+    for index in range(new_count):
+        item = findings[index]
+        if item.status == "invalid":
+            continue
+        identity = (item.supplier_id, item.invoice_number)
+        primary = primary_history.get(index)
+        cache_key = (*identity, primary)
+        if cache_key not in notes:
+            matches = exact.get(identity, [])
+            key = _similarity_key(item.invoice_number)
+            candidates = normalized.get((item.supplier_id, key), []) if key else matches
+            limit = 5 - int(primary is not None)
+            rows = []
+            for match in matches:
+                if len(rows) == limit:
+                    break
+                if match.source_row != primary:
+                    rows.append(match.source_row)
+            if len(rows) < limit:
+                for match in candidates:
+                    if len(rows) == limit:
+                        break
+                    if (
+                        match.invoice_number != item.invoice_number
+                        and match.source_row != primary
+                    ):
+                        rows.append(match.source_row)
+            remaining = len(candidates) - len(rows) - int(primary is not None)
+            note = ""
+            if rows:
+                label = "row" if len(rows) == 1 else "rows"
+                numbers = ", ".join(str(row) for row in rows)
+                note = f" Matching or similar reference in {label} {numbers} of the history file."
+            if remaining > 0:
+                note += f" {remaining} more matching or similar history rows."
+            notes[cache_key] = note
+        if notes[cache_key]:
+            findings[index] = replace(item, reason=item.reason + notes[cache_key])
+
+
+def _read_findings(
+    path: Path,
+    *,
+    sheet: str | None,
+    columns: Mapping[str, str] | None,
+    precision: Mapping[str, int],
+    thousands_separator: str | None,
+    role: str,
+) -> list[Finding]:
+    try:
+        return [
+            _finding(row, precision, thousands_separator)
+            for row in read_rows(path, sheet=sheet, columns=columns)
+        ]
+    except (
+        ValueError,
+        OSError,
+        csv.Error,
+        UnicodeError,
+        DefusedXmlException,
+        InvalidFileException,
+        ParseError,
+    ) as error:
+        raise ValueError(f"{role} file: {error}") from error
 
 
 def check_invoices(
@@ -230,6 +339,8 @@ def check_invoices(
     columns: Mapping[str, str] | None = None,
     currency_precision: Mapping[str, int] | None = None,
     thousands_separator: str | None = None,
+    history: str | Path | None = None,
+    history_sheet: str | None = None,
 ) -> CheckReport:
     """Check one CSV or worksheet without modifying input or making payment decisions.
 
@@ -241,10 +352,46 @@ def check_invoices(
     if thousands_separator not in (None, ","):
         raise ValueError("Thousands separator must be a comma or None.")
     precision = precision_table(currency_precision)
-    findings = [
-        _finding(row, precision, thousands_separator)
-        for row in read_rows(Path(path), sheet=sheet, columns=columns)
-    ]
-    _classify(findings)
-    _mark_similar(findings)
-    return CheckReport(tuple(findings))
+    if history is None:
+        if history_sheet is not None:
+            raise ValueError("history_sheet requires a history file.")
+        findings = [
+            _finding(row, precision, thousands_separator)
+            for row in read_rows(Path(path), sheet=sheet, columns=columns)
+        ]
+        _classify(findings, len(findings))
+        _mark_similar(findings, len(findings), with_history=False)
+        return CheckReport(tuple(findings))
+
+    input_path, history_path = Path(path), Path(history)
+    findings = _read_findings(
+        input_path,
+        sheet=sheet,
+        columns=columns,
+        precision=precision,
+        thousands_separator=thousands_separator,
+        role="Input",
+    )
+    if input_path.resolve() == history_path.resolve() or (
+        history_path.is_file() and input_path.samefile(history_path)
+    ):
+        raise ValueError("Input and history must not be the same file.")
+    historical = _read_findings(
+        history_path,
+        sheet=history_sheet,
+        columns=columns,
+        precision=precision,
+        thousands_separator=thousands_separator,
+        role="History",
+    )
+    new_count = len(findings)
+    valid_history = [item for item in historical if item.status != "invalid"]
+    findings.extend(valid_history)
+    _classify(findings, new_count)
+    primary = _mark_similar(findings, new_count, with_history=True)
+    _note_history(findings, new_count, primary)
+    return CheckReport(
+        tuple(findings[:new_count]),
+        len(historical),
+        len(historical) - len(valid_history),
+    )

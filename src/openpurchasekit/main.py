@@ -42,6 +42,10 @@ def _parser() -> argparse.ArgumentParser:
     )
     check.add_argument("input", type=Path, help="CSV or XLSX invoice file.")
     check.add_argument(
+        "--history", type=Path, help="Previously recorded invoices (CSV or XLSX)."
+    )
+    check.add_argument("--history-sheet", help="History XLSX worksheet name.")
+    check.add_argument(
         "--output", type=Path, required=True, help="New CSV or XLSX review report."
     )
     check.add_argument(
@@ -74,6 +78,8 @@ def main(argv: list[str] | None = None) -> int:
         result = check_invoices(
             args.input,
             sheet=args.sheet,
+            history=args.history,
+            history_sheet=args.history_sheet,
             thousands_separator=args.thousands_separator,
             columns=_pairs(args.column),
             currency_precision={
@@ -94,6 +100,9 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Error: {error}", file=sys.stderr)
         return 2
     print(f"Checked {len(result.findings)} rows; {result.group_count} review groups.")
+    if result.history_rows_read is not None:
+        print(f"History rows read: {result.history_rows_read}")
+        print(f"History rows skipped: {result.history_rows_skipped}")
     for key, count in result.counts.items():
         print(f"{key}: {count}")
     print(f"Report saved: {args.output}")
