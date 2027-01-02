@@ -1,6 +1,6 @@
 # OpenPurchaseKit
 
-**Version:** 0.3.0 (development)
+**Version:** 0.4.0 (development)
 
 Open-source, local-first tools for procurement professionals. Analyze and check
 procurement exports without transferring business data to an online service or
@@ -25,6 +25,19 @@ professionals are welcome.
   service is required to run the tool after installation.
 
 ## Latest Updates
+
+### Invoice history and report summary (v0.4.0, development)
+
+- New `--history` option compares new invoices with a file of previously recorded
+  ones, so an invoice that was already entered or paid is flagged for review. The
+  reason gives the matching rows in the history file (#15).
+- XLSX reports now have a second sheet, `Summary`, with the number of rows checked,
+  review groups and each status (#14).
+- Tests now run on Ubuntu as well as Windows (#12).
+- Results without `--history` are unchanged.
+
+Thanks to [@yashdagar56](https://github.com/yashdagar56) for contributing #12 and #15,
+and to [@itshussainsprojects](https://github.com/itshussainsprojects) for #14.
 
 ### Related invoice groups and PyPI release (v0.3.0, development)
 
@@ -175,7 +188,8 @@ amount and currency are labelled `possible_duplicate`; differing values produce
 rows are excluded from grouping and show their source values for review, without
 nonprintable characters and limited to 200 characters per value. Rows with an
 incorrect number of cells show only the row number and reason. `clear` only
-means no matching or similar reference among valid rows in the supplied file or, if provided, the history file. It
+means no matching or similar reference among valid rows in the supplied file or,
+if provided, the history file. It
 does not establish that an invoice is valid or approved. Review results
 manually. Excel invoice review stores source values as text for exactness and to prevent
 formula execution; potentially formula-like CSV values are prefixed with an
@@ -240,6 +254,8 @@ Never submit real procurement records or credentials.
 
 ## Version History
 
+- v0.4.0 (development) — optional history file for finding invoices that were already
+  recorded (#15), and a `Summary` sheet in XLSX reports (#14).
 - v0.3.0 (development) — reasons for exact groups now name related groups with
   similar references (#8); first release on PyPI.
 - v0.2.0 (development) — slashes and dots in similar references, optional comma
